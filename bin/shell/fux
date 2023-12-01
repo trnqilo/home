@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+
+NNN_OPTS="deEHrx" \
+NNN_TRASH=echo \
+NNN_COLORS="2136" \
+EDITOR="vim" \
+VISUAL="vim" \
+nnn "$@"
