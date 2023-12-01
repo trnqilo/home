@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -e
+
+if [[ -t 0 ]]; then output="$*"
+else output="`cat`"; fi
+echo "$output"
+if type pbcopy &>/dev/null; then pbcopy<<<"$output"
+elif type xclip &>/dev/null; then xclip<<<"$output"; fi

@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+set -e
+
+ensure_dependencies() {
+  if command -v nnn >/dev/null && command -v fzf >/dev/null; then
+    return
+  fi
+
+  if [[ "$OSTYPE" == "darwin"* ]]; then
+    brew install nnn fzf fd bat glow
+  elif command -v apt-get >/dev/null; then
+    sudo apt-get update && sudo apt-get install -y nnn fzf fd-find bat
+  elif command -v dnf >/dev/null; then
+    sudo dnf install -y nnn fzf fd-find bat
+  elif command -v pacman >/dev/null; then
+    sudo pacman -S --noconfirm nnn fzf fd bat
+  else
+    echo "Install nnn, fzf, fd, and bat manually." && exit 1
+  fi
+}
+
+plugin_dir() {
+  printf '%s/nnn/plugins' "${XDG_CONFIG_HOME:-$HOME/.config}"
+}
+
+finder_plugin() {
+  cat << 'EOF'
+#!/usr/bin/env sh
+list_files() {
+  if command -v fd >/dev/null 2>&1; then
+    fd -t f -H --exclude .git
+  elif command -v fdfind >/dev/null 2>&1; then
+    fdfind -t f -H --exclude .git
+  else
+    find . -type f -not -path '*/.git/*'
+  fi
+}
+
+jump_to_folder() {
+  dir=$(dirname "$1")
+  [ "$dir" = "." ] && dir="$PWD" || dir="$PWD/$dir"
+  printf "%s" "0c$dir" > "$NNN_PIPE"
+}
+
+open_preview() {
+  opener="${NNN_OPENER:-${XDG_CONFIG_HOME:-$HOME/.config}/nnn/plugins/preview}"
+  "$opener" "$1"
+}
+
+out=$(list_files | fzf --expect=ctrl-g,alt-l --header="Enter: preview | Ctrl-G: folder | Alt+L: vim")
+key=$(printf "%s\n" "$out" | sed -n '1p')
+sel=$(printf "%s\n" "$out" | sed -n '2p')
+
+[ -z "$sel" ] && exit 0
+
+case "$key" in
+  ctrl-g)
+    jump_to_folder "$sel"
+    ;;
+  alt-l)
+    "${EDITOR:-vim}" "$sel" < /dev/tty > /dev/tty
+    ;;
+  *)
+    open_preview "$sel"
+    ;;
+esac
+EOF
+}
+
+edit_plugin() {
+  cat << 'EOF'
+#!/usr/bin/env sh
+[ -z "$1" ] && exit 0
+"${EDITOR:-vim}" "$1" < /dev/tty > /dev/tty
+EOF
+}
+
+preview_plugin() {
+  cat << 'EOF'
+#!/usr/bin/env sh
+[ -z "$1" ] || [ ! -f "$1" ] && exit 0
+
+export PAGER="less -R"
+
+case "$1" in
+  *.md|*.markdown)
+    if command -v glow >/dev/null 2>&1; then
+      glow -p -s dark "$1" < /dev/tty > /dev/tty
+      exit 0
+    fi
+    ;;
+esac
+
+if command -v bat >/dev/null 2>&1; then
+  bat --paging=always --pager="less -R" --style=numbers --color=always "$1" < /dev/tty > /dev/tty
+elif command -v batcat >/dev/null 2>&1; then
+  batcat --paging=always --pager="less -R" --style=numbers --color=always "$1" < /dev/tty > /dev/tty
+else
+  less -R "$1" < /dev/tty > /dev/tty
+fi
+EOF
+}
+
+install_plugin() {
+  local file="$1" generator="$2"
+  if ! "$generator" | cmp -s - "$file"; then
+    "$generator" > "$file"
+  fi
+  [[ -x "$file" ]] || chmod +x "$file"
+}
+
+build_fzf_preview_cmd() {
+  cat << 'EOF'
+case {} in
+  *.md|*.markdown) (glow -s dark -w "${FZF_PREVIEW_COLUMNS:-80}" {} || bat --style=numbers --color=always --line-range :300 {} || head -n 300 {}) ;;
+  *) (bat --style=numbers --color=always --line-range :300 {} || batcat --style=numbers --color=always --line-range :300 {} || head -n 300 {}) ;;
+esac 2>/dev/null
+EOF
+}
+
+launch_nnn() {
+  local plug_dir="$1"
+  shift
+  local fzf_preview
+  fzf_preview=$(build_fzf_preview_cmd)
+
+  exec env \
+    NNN_OPTS="deEHrx" \
+    NNN_OPENER="$plug_dir/preview" \
+    FZF_DEFAULT_OPTS="--height 100% --layout=reverse --border --preview '$fzf_preview' --preview-window=right:67%:wrap --bind 'alt-p:change-preview-window(88%|67%)+refresh-preview'" \
+    NNN_PLUG="p:finder;l:-!vim \"\$nnn\"*" \
+    NNN_TRASH=1 \
+    NNN_COLORS="2136" \
+    EDITOR="${EDITOR:-vim}" \
+    VISUAL="${VISUAL:-vim}" \
+    nnn -c "$@"
+}
+
+main() {
+  ensure_dependencies
+  local dir
+  dir=$(plugin_dir)
+  mkdir -p "$dir"
+  install_plugin "$dir/finder" finder_plugin
+  install_plugin "$dir/edit" edit_plugin
+  install_plugin "$dir/preview" preview_plugin
+  launch_nnn "$dir" "$@"
+}
+
+main "$@"
