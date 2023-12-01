@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -e
+
+sudo dmidecode -t 17 | grep -E "Size:|Locator:"

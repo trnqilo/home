@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -e
+
+if [[ "$powercheck" == true ]]; then surely `basename $0` || exit; fi
+
+sleep ${1:-0}
+$onzzz
+
+if whereami darwin; then
+  pmset displaysleepnow
+elif whereami android; then
+  input keyevent 26
+elif whereami linux; then
+  xset -display ${DISPLAY:-:0.0} dpms force off
+fi

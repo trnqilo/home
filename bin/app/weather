@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+
+curlcache for 15min https://wttr.in/$(IFS=+; echo "${*//[[:space:]]/+}")?format=%C%20%f \
+  | $sed 's/.*/\L&/; s|[+]||g; s/.$//; s/  / /'
