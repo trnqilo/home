@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -eo pipefail
+
+run_init() {
+  cd "$dothome/conf/tode"
+  TARGET_DIR="$HOME/.local/share/tode/vscode/user-data/User"
+  for file in settings.json keybindings.json tasks.json; do
+    if [[ ! -f "./$file" ]]; then
+      echo "Error: ./$file not found in $(pwd)" >&2
+      exit 1
+    fi
+    python3 -m json.tool "./$file" > /dev/null
+  done
+  mkdir -p "$TARGET_DIR"
+  for file in settings.json keybindings.json tasks.json; do
+    cp "./$file" "$TARGET_DIR/$file"
+    echo "Installed $file -> $TARGET_DIR/$file"
+  done
+}
+
+if [[ "${1:-}" == 'init' ]]; then
+  run_init
+  exit 0
+fi
+
+if ! type tode &>/dev/null; then
+  curl -fsSL https://tode.sh/install | bash
+  export PATH="${XDG_BIN_HOME:-$HOME/.local/bin}:$PATH"
+  run_init
+fi
+
+SAVED_STTY=$(stty -g)
+trap 'stty "$SAVED_STTY"' EXIT INT TERM
+stty -echo
+tode "$@"
