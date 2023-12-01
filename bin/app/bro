@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -e
+
+
+if ! type terminal-browser &>/dev/null; then pax i terminal-browser; fi
+
+terminal-browser "$@"
