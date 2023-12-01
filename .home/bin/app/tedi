@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+set -eo pipefail
+
+merge_json_file() {
+  local source_file="$1"
+  local target_file="$2"
+  python3 - "$source_file" "$target_file" <<'EOF'
+import json
+import os
+import sys
+
+def deep_merge(base, override):
+  if not isinstance(base, dict) or not isinstance(override, dict):
+    return override
+  merged = dict(base)
+  for key, value in override.items():
+    if key in merged and isinstance(merged[key], dict) and isinstance(value, dict):
+      merged[key] = deep_merge(merged[key], value)
+    else:
+      merged[key] = value
+  return merged
+
+source_path, target_path = sys.argv[1], sys.argv[2]
+with open(source_path, "r", encoding="utf-8") as handle:
+  overlay = json.load(handle)
+
+existing = {}
+if os.path.exists(target_path):
+  with open(target_path, "r", encoding="utf-8") as handle:
+    existing = json.load(handle)
+
+result = deep_merge(existing, overlay)
+with open(target_path, "w", encoding="utf-8") as handle:
+  json.dump(result, handle, indent=2)
+  handle.write("\n")
+EOF
+}
+
+backup_file() {
+  local target_file="$1"
+  if [[ -f "$target_file" ]]; then
+    cp "$target_file" "${target_file}.bak.$(date +%Y%m%d%H%M%S)"
+  fi
+}
+
+install_settings() {
+  local source_file="$1"
+  local target_file="$2"
+  backup_file "$target_file"
+  merge_json_file "$source_file" "$target_file"
+  echo "Merged settings.json -> $target_file"
+}
+
+install_copied_file() {
+  local file_name="$1"
+  local target_dir="$2"
+  local target_file="$target_dir/$file_name"
+  backup_file "$target_file"
+  cp "./$file_name" "$target_file"
+  echo "Installed $file_name -> $target_file"
+}
+
+run_init() {
+  local target_dir="$HOME/.local/share/tode/vscode/user-data/User"
+  cd "$dothome/conf/tode"
+  for file in settings.json keybindings.json tasks.json; do
+    if [[ ! -f "./$file" ]]; then
+      echo "Error: ./$file not found in $(pwd)" >&2
+      exit 1
+    fi
+    python3 -m json.tool "./$file" > /dev/null
+  done
+  mkdir -p "$target_dir"
+  install_settings "./settings.json" "$target_dir/settings.json"
+  for file in keybindings.json tasks.json; do
+    install_copied_file "$file" "$target_dir"
+  done
+}
+
+restore_tty() {
+  local saved_stty="$1"
+  stty "$saved_stty"
+}
+
+if [[ "${1:-}" == 'init' ]]; then
+  run_init
+  exit 0
+fi
+
+if ! type tode &>/dev/null; then
+  curl -fsSL https://tode.sh/install | bash
+  export PATH="${XDG_BIN_HOME:-$HOME/.local/bin}:$PATH"
+  run_init
+fi
+
+SAVED_STTY=$(stty -g)
+trap 'restore_tty "$SAVED_STTY"' EXIT INT TERM
+stty -echo
+tode "$@"
