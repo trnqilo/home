@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+
+db="$HOME/Library/Group Containers/group.com.apple.usernoted/db2/db"
+
+[[ -r "$db" ]] || {
+  echo "Cannot read Notification Center database: $db" >&2
+  echo "Grant your terminal Full Disk Access in System Settings." >&2
+  exit 1
+}
+
+sqlite3 -readonly "$db" '
+  SELECT
+    a.identifier AS app,
+    COUNT(*) AS notifications
+  FROM record AS r
+  JOIN app AS a ON a.app_id = r.app_id
+  GROUP BY a.identifier
+  ORDER BY notifications DESC, app;
+'
