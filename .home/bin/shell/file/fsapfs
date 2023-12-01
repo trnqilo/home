@@ -1,0 +1,133 @@
+#!/usr/bin/env zsh
+set -euo pipefail
+
+print_usage() {
+  cat <<'EOF'
+Usage:
+  fsapfs list
+  fsapfs status <volume-name>
+  fsapfs mount <volume-name>
+  fsapfs unmount <volume-name>
+  fsapfs unlock <volume-name>
+EOF
+}
+
+require_non_empty_name() {
+  local volume_name="$1"
+  if [[ -z "$volume_name" ]]; then
+    print -u2 "Error: volume name is required."
+    exit 1
+  fi
+}
+
+find_apfs_device_by_name() {
+  local target_name="${1:l}"
+  diskutil apfs list -plist | plutil -convert json -o - - 2>/dev/null | python3 -c '
+import json, sys
+
+def find_device_identifier(payload, target):
+  for container in payload.get("Containers", []):
+    for volume in container.get("Volumes", []):
+      name = (volume.get("Name") or "").lower()
+      device = volume.get("DeviceIdentifier") or ""
+      if name == target and device:
+        return device
+  return ""
+
+target = sys.argv[1].lower()
+payload = json.load(sys.stdin)
+device = find_device_identifier(payload, target)
+if device:
+  print(device)
+' "$target_name"
+}
+
+require_apfs_device() {
+  local volume_name="$1"
+  require_non_empty_name "$volume_name"
+
+  local device
+  device="$(find_apfs_device_by_name "$volume_name")"
+
+  if [[ -z "$device" ]]; then
+    print -u2 "Error: APFS volume not found: $volume_name"
+    exit 1
+  fi
+
+  print -r -- "$device"
+}
+
+is_locked_apfs_volume() {
+  local device="$1"
+  diskutil info "$device" 2>/dev/null | grep -qiE "FileVault.*Yes|Locked.*Yes|Encryption.*Locked"
+}
+
+mount_apfs_volume() {
+  local volume_name="$1"
+  local device
+  device="$(require_apfs_device "$volume_name")"
+
+  if diskutil mount "$device" 2>/dev/null; then
+    return 0
+  fi
+
+  if is_locked_apfs_volume "$device"; then
+    unlock_apfs_volume "$volume_name"
+    return 0
+  fi
+
+  diskutil mount "$device"
+}
+
+unmount_apfs_volume() {
+  local volume_name="$1"
+  local device
+  device="$(require_apfs_device "$volume_name")"
+  diskutil unmount "$device"
+}
+
+unlock_apfs_volume() {
+  local volume_name="$1"
+  local device
+  device="$(require_apfs_device "$volume_name")"
+  diskutil apfs unlockVolume "$device"
+  diskutil mount "$device"
+}
+
+show_apfs_volume_status() {
+  local volume_name="$1"
+  local device
+  device="$(require_apfs_device "$volume_name")"
+  diskutil info "$device" | grep -E "Device Node|Volume Name|Mounted|Mount Point|File System Personality|APFS Volume Encryption"
+}
+
+list_apfs_volumes() { diskutil list | grep ' APFS Volume ' | $awk '{$1="";$2="";$3="";print $0}'; }
+
+dispatch_command() {
+  local action="${1:-}"
+  local volume_name="${2:-}"
+
+  case "$action" in
+    list)
+      list_apfs_volumes
+      ;;
+    status)
+      show_apfs_volume_status "$volume_name"
+      ;;
+    mount)
+      mount_apfs_volume "$volume_name"
+      ;;
+    unmount)
+      unmount_apfs_volume "$volume_name"
+      ;;
+    unlock)
+      unlock_apfs_volume "$volume_name"
+      ;;
+    *)
+      print_usage
+      exit 1
+      ;;
+  esac
+}
+
+dispatch_command "$@"

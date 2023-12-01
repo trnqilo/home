@@ -1,0 +1,89 @@
+#!/usr/bin/osascript
+
+on isIntegerString(txt)
+	if txt is "" then return false
+	set digits to "0123456789"
+	repeat with ch in characters of txt
+		if digits does not contain (contents of ch) then return false
+	end repeat
+	return true
+end isIntegerString
+
+on readAppBadgeCount(appName)
+	tell application "System Events"
+		tell process "Dock"
+			try
+				set badgeValue to value of attribute "AXStatusLabel" of UI element appName of list 1
+				if badgeValue is missing value or badgeValue is "" then
+					return ""
+				end if
+				return badgeValue as string
+			on error
+				return ""
+			end try
+		end tell
+	end tell
+end readAppBadgeCount
+
+on readAllDockBadges()
+	set badges to {}
+	tell application "System Events"
+		tell process "Dock"
+			try
+				set dockItems to every UI element of list 1
+			on error
+				return {}
+			end try
+			repeat with itemElem in dockItems
+				try
+					set badgeValue to value of attribute "AXStatusLabel" of itemElem
+					if badgeValue is not missing value and badgeValue is not "" then
+						set end of badges to (badgeValue as string)
+					end if
+				end try
+			end repeat
+		end tell
+	end tell
+	return badges
+end readAllDockBadges
+
+on run argv
+	set total to 0
+	set hasNumeric to false
+	set hasNonNumeric to false
+
+	if (count of argv) is greater than 0 then
+		repeat with appName in argv
+			set badge to readAppBadgeCount(contents of appName)
+			if badge is not "" then
+				if my isIntegerString(badge) then
+					set total to total + (badge as integer)
+					set hasNumeric to true
+				else
+					set hasNonNumeric to true
+				end if
+			end if
+		end repeat
+	else
+		set allBadges to readAllDockBadges()
+		repeat with badge in allBadges
+			set bStr to contents of badge
+			if bStr is not "" then
+				if my isIntegerString(bStr) then
+					set total to total + (bStr as integer)
+					set hasNumeric to true
+				else
+					set hasNonNumeric to true
+				end if
+			end if
+		end repeat
+	end if
+
+	if hasNumeric then
+		return total as string
+	else if hasNonNumeric then
+		return "+"
+	else
+		return "0"
+	end if
+end run
