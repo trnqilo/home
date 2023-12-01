@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+
+if [[ ! "$1" ]]; then exit 1; fi
+osascript -e "
+  on readAppBadgeCount()
+    tell application \"System Events\"
+      tell process \"Dock\"
+        try
+          set badgeValue to value of attribute \"AXStatusLabel\" of UI element \"$1\" of list 1
+          if badgeValue is missing value or badgeValue is \"\" then
+            return \"0\"
+          end if
+          return badgeValue as string
+        on error
+          return \"0\"
+        end try
+      end tell
+    end tell
+  end readAppBadgeCount
+
+  readAppBadgeCount()
+"
