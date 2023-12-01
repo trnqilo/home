@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -e
+
+
+function run_screen {
+  if [[ ! "$label" ]]; then label="$*"; fi
+  if [[ ! "$label" ]]; then label=$(rando); fi
+  label="${label// /_}"
+  if screen -ls | grep -q "$label"; then
+    screen -x "$label"
+  else
+    screen -m -S "$label" "$@"
+  fi
+}
+
+function write_conf {
+screen_cfg='
+escape ^Oo
+bindkey "^[Q" detach
+bindkey "^[X" quit
+startup_message off
+defscrollback 10000
+altscreen on
+term screen-256color
+termcapinfo xterm* ti@:te@
+'
+# hardstatus alwayslastline
+# hardstatus string "%{= kG}[ %{G}%H %{g}][%= %{= kw}%?%-Lw%?%{r}(%{W}%n*%f%t%?(%u)%?%{r})%{w}%?%+Lw%?%?%= %{g}][%{B} %m-%d %{W}%c %{g}]"
+  printf '%s\n' "${screen_cfg#$'\n'}" > ~/.screenrc
+}
+
+[ -f ~/.screenrc ] || write_conf
+
+if [[ ! "$1" ]]; then screen -ls
+elif [[ "$1" == 'init' ]]; then write_conf
+elif [[ "$1" =~ ^n(ew)?$ ]]; then run_screen
+elif [[ "$1" == 'wipe' ]]; then
+  ps aux | grep '[S]CREEN' | $awk '{print $2}' \
+    | while read pid; do kill -15 $pid; done
+  ps aux | grep '[S]CREEN' | $awk '{print $2}' \
+    | while read pid; do kill -9 $pid; done
+  rm -fv "$HOME"/.screen/*
+elif [[ "$2" && "$1" == 'x' ]]; then
+  label="$2"; shift 2
+  run_screen "$@"
+elif [[ "$1" =~ ^a(ttach)?$|^x$ ]]; then shift
+  screen -x "$@"
+elif [[ "$1" ]]; then
+  run_screen "$@"
+fi
