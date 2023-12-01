@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+
+if [[ "$1" =~ ^su(do)?$ ]]; then sudo=sudo; shift; fi
+if [[ ! "$2" ]]; then echo 'usage: rsyncs /path/to/source /path/to/dest'
+else
+  $sudo rsync -avh --info=progress2 --checksum "$1/." "$2"
+  # $sudo rsync -avz --checksum "$1/." "$2"
+fi
