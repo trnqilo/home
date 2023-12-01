@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set  -e
+
+if [[ "$1" =~ ^n(eighbor)?$ ]]; then
+  if type ip &>/dev/null; then ip n show
+  elif type arp &>/dev/null; then sudo arp -a; fi
+  exit
+elif [[ "$1" == 'a' ]]; then shift; fi
+
+(
+  if type ifconfig &>/dev/null; then ifconfig
+  elif type ipconfig &>/dev/null; then ipconfig
+  else ip a; fi
+) | ([[ "$1" ]] && grep -E "$@" || cat)
