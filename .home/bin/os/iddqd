@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -e
+
+function _linux_wm_host {
+  local args="SI:localuser:$user"
+  local block="xhost -$args"
+  local allow="xhost +$args"
+  if $block && $allow; then
+    sudo su - $user -c "DISPLAY=$DISPLAY bash" ||:
+  fi
+  $block
+}
+
+user="$1"
+if [[ "$2" == 'x' ]]; then
+  _${whereami}_wm_host
+else
+  sudo su - ${user:-root}
+fi
